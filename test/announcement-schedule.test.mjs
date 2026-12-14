@@ -1,54 +1,58 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { easterSunday, seasonalEntriesForYear, selectAnnouncement } from '../src/lib/announcement-schedule.mjs';
+import { seasonalBoundariesForYear, selectAnnouncement, selectSeasonalState } from '../src/lib/announcement-schedule.mjs';
 
-test('calculates Easter Sunday for multiple years', () => {
-  assert.equal(easterSunday(2026), '2026-04-05');
-  assert.equal(easterSunday(2027), '2027-03-28');
-  assert.equal(easterSunday(2028), '2028-04-16');
+const at = (value) => new Date(value);
+const noEffects = { snow: false, decorations: false, greeting: null, fireworks: null };
+
+test('Christmas starts at 22:00 on the last valid training day and ends at December 27', () => {
+  const trainings = [{ date: '2026-12-15' }, { date: '2026-12-22' }, { date: '2026-12-29' }];
+  assert.equal(selectSeasonalState({ now: at('2026-12-22T20:59:59.999Z'), trainings }).greeting, null);
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-22T21:00:00Z'), trainings }), { snow: true, decorations: true, greeting: 'Frohe Weihnachten', fireworks: null });
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-26T22:59:59.999Z'), trainings }), { snow: true, decorations: true, greeting: 'Frohe Weihnachten', fireworks: null });
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-26T23:00:00Z'), trainings }), { snow: false, decorations: false, greeting: 'Guten Rutsch', fireworks: null });
 });
 
-test('starts Easter after the last valid training before Good Friday', () => {
-  const easter = seasonalEntriesForYear(2026, [{ date: '2026-03-24' }, { date: '2026-03-31' }]).find((entry) => entry.id === 'easter');
-  assert.equal(easter.displayFrom, '2026-04-01T00:00:00');
-  assert.equal(easter.displayUntil, '2026-04-07T23:59:59');
+test('New Year greeting ends at the first valid training of the new year', () => {
+  const trainings = [{ date: '2027-01-12' }, { date: '2027-01-19' }];
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-30T22:59:59.999Z'), trainings }), { snow: false, decorations: false, greeting: 'Guten Rutsch', fireworks: null });
+  assert.equal(selectSeasonalState({ now: at('2026-12-30T23:00:00Z'), trainings }).fireworks, 'silvester');
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-31T23:00:00Z'), trainings }), { snow: false, decorations: false, greeting: 'Frohes Neues Jahr', fireworks: 'newyear' });
+  assert.equal(selectSeasonalState({ now: at('2027-01-11T22:59:59.999Z'), trainings }).greeting, 'Frohes Neues Jahr');
+  assert.deepEqual(selectSeasonalState({ now: at('2027-01-11T23:00:00Z'), trainings }), noEffects);
 });
 
-test('uses the Easter fallback when no suitable training exists', () => {
-  const easter = seasonalEntriesForYear(2027, [{ date: '2026-12-29' }]).find((entry) => entry.id === 'easter');
-  assert.equal(easter.displayFrom, '2027-03-24T00:00:00');
+test('annual boundaries follow each year’s current Nuudel dates', () => {
+  const first = [{ date: '2026-12-15' }, { date: '2027-01-12' }];
+  const changed = [{ date: '2026-01-13' }, { date: '2026-12-22' }, { date: '2027-01-13' }];
+  assert.deepEqual(seasonalBoundariesForYear(2026, first), { christmasStart: '2026-12-15T22:00:00.000', newyearEnd: '2027-01-12T00:00:00.000' });
+  assert.deepEqual(seasonalBoundariesForYear(2026, changed), { christmasStart: '2026-12-22T22:00:00.000', newyearEnd: '2027-01-13T00:00:00.000' });
+  assert.equal(selectSeasonalState({ now: at('2026-12-15T21:00:00Z'), trainings: changed }).greeting, null);
+  assert.equal(selectSeasonalState({ now: at('2026-12-22T21:00:00Z'), trainings: changed }).greeting, 'Frohe Weihnachten');
+  assert.deepEqual(seasonalBoundariesForYear(2027, [{ date: '2027-12-19' }, { date: '2028-01-09' }]), { christmasStart: '2027-12-19T22:00:00.000', newyearEnd: '2028-01-09T00:00:00.000' });
 });
 
-test('concrete events win and local preview can force all variants', () => {
-  const duringParty = new Date('2026-11-10T12:00:00Z');
-  assert.equal(selectAnnouncement({ now: duringParty })?.id, 'party-2026');
-  assert.equal(selectAnnouncement({ preview: 'easter', allowPreview: true })?.id, 'easter');
-  assert.equal(selectAnnouncement({ preview: 'none', allowPreview: true }), null);
+test('missing Nuudel dates use the safe Christmas fallback and only the known New Year day', () => {
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-23T22:59:59.999Z') }), noEffects);
+  assert.equal(selectSeasonalState({ now: at('2026-12-23T23:00:00Z') }).greeting, 'Frohe Weihnachten');
+  assert.equal(selectSeasonalState({ now: at('2027-01-01T12:00:00Z') }).greeting, 'Frohes Neues Jahr');
+  assert.deepEqual(selectSeasonalState({ now: at('2027-01-01T23:00:00Z') }), noEffects);
 });
 
-test('preview parameters are ignored when preview is not allowed', () => {
-  const inactive = new Date('2026-08-01T12:00:00Z');
-  assert.equal(selectAnnouncement({ now: inactive, preview: 'party', allowPreview: false }), null);
+test('Berlin schedule is independent of visitor timezone', () => {
+  const trainings = [{ date: '2027-01-12' }];
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-31T23:00:00Z'), trainings }), selectSeasonalState({ now: at('2027-01-01T13:00:00+14:00'), trainings }));
 });
 
-test('uses Europe/Berlin boundaries for the 2026 Christmas party', () => {
-  assert.equal(selectAnnouncement({ now: new Date('2026-11-09T22:59:59Z') }), null);
-  assert.equal(selectAnnouncement({ now: new Date('2026-11-09T23:00:00Z') })?.id, 'party-2026');
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-12T02:59:59Z') })?.id, 'party-2026');
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-12T03:00:00Z') }), null);
-});
-
-test('switches seasonal greetings automatically at Berlin midnight', () => {
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-19T22:59:59Z') }), null);
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-19T23:00:00Z') })?.id, 'christmas');
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-26T22:59:59Z') })?.id, 'christmas');
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-26T23:00:00Z') })?.id, 'newyear-eve');
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-31T23:00:00Z') })?.id, 'newyear');
-  assert.equal(selectAnnouncement({ now: new Date('2027-01-07T23:00:00Z') }), null);
-});
-
-test('uses filtered trainings for the Christmas start without manual changes', () => {
-  const trainings = [{ date: '2026-12-15' }, { date: '2026-12-22' }];
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-22T22:59:59Z'), trainings }), null);
-  assert.equal(selectAnnouncement({ now: new Date('2026-12-22T23:00:00Z'), trainings })?.id, 'christmas');
+test('local preview profiles remain separate and production ignores their parameters', () => {
+  assert.deepEqual(selectSeasonalState({ preview: 'snow', allowPreview: true }), { snow: true, decorations: false, greeting: null, fireworks: null });
+  assert.equal(selectSeasonalState({ preview: 'christmas', allowPreview: true }).greeting, 'Frohe Weihnachten');
+  assert.deepEqual(selectSeasonalState({ preview: 'guten-rutsch', allowPreview: true }).fireworks, null);
+  assert.equal(selectSeasonalState({ preview: 'newyear-eve', allowPreview: true }).fireworks, 'silvester');
+  assert.equal(selectSeasonalState({ preview: 'newyear', allowPreview: true }).fireworks, 'newyear');
+  assert.equal(selectSeasonalState({ preview: 'newyear-greeting', allowPreview: true }).fireworks, null);
+  assert.deepEqual(selectSeasonalState({ preview: 'none', allowPreview: true }), noEffects);
+  assert.deepEqual(selectSeasonalState({ preview: 'newyear', allowPreview: false, now: at('2026-08-01T12:00:00Z') }), noEffects);
+  assert.equal(selectAnnouncement({ preview: 'party', allowPreview: true })?.id, 'party-2026');
+  assert.equal(selectAnnouncement({ preview: 'party', allowPreview: false, now: at('2026-12-14T12:00:00Z') }), null);
 });
