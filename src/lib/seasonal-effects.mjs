@@ -1,8 +1,8 @@
 import { millisecondsUntilNextScheduleChange, nuudelApiUrlForHost, selectSeasonalState } from './announcement-schedule.mjs';
+import { createNewYearDecor } from './newyear-decor.mjs';
 
 export const startSeasonalEffects = () => {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const preview = new URLSearchParams(window.location.search).get('preview');
   const allowPreview = import.meta.env.DEV;
   let trainings = [];
   let snowCanvas, snowContext, snowFrame, snowflakes = [];
@@ -79,7 +79,6 @@ export const startSeasonalEffects = () => {
   const removeFireworks = () => {
     window.clearTimeout(fireworksTimer);
     window.cancelAnimationFrame(fireworksFrame);
-    if (fireworksResize) window.removeEventListener('resize', fireworksResize);
     fireworksResize = undefined;
     fireworksCanvas?.remove();
     fireworksCanvas = undefined;
@@ -89,95 +88,170 @@ export const startSeasonalEffects = () => {
   };
 
   const startFireworks = (profile) => {
-    if (reducedMotion.matches || document.hidden || fireworksCanvas) return;
-    const opening = !seenFireworks.has(profile);
-    seenFireworks.add(profile);
+    const newyear = profile === 'newyear';
+    const motion = !reducedMotion.matches;
+    if (document.hidden || fireworksCanvas || (!motion && !newyear)) return;
+    const opening = motion && !seenFireworks.has(profile);
+    if (motion) seenFireworks.add(profile);
     fireworksProfile = profile;
     fireworksCanvas = document.createElement('canvas');
     fireworksCanvas.className = 'seasonal-fireworks';
     fireworksCanvas.dataset.profile = profile;
+    fireworksCanvas.dataset.motion = motion ? 'animated' : 'static';
     fireworksCanvas.setAttribute('aria-hidden', 'true');
     document.body.append(fireworksCanvas);
     fireworksContext = fireworksCanvas.getContext('2d');
     if (!fireworksContext) { removeFireworks(); fireworksProfile = null; return; }
+    const context = fireworksContext;
+    const decor = newyear ? createNewYearDecor(fireworksCanvas, document.querySelector('.site-header')) : null;
+    const hero = document.querySelector('[data-hero-trigger]');
+    const warmColors = ['#ffc76e', '#ffe6ad', '#f68436', '#ffb154'];
+    const goldColors = ['#ffcc57', '#ffdb83', '#ffad36', '#ffeab5'];
+    const random = (min, max) => min + Math.random() * (max - min);
+    const pick = (items) => items[Math.floor(Math.random() * items.length)];
+    let width, height, mobile, scale;
     const resize = () => {
-      const ratio = Math.min(window.devicePixelRatio || 1, 1.25);
-      fireworksCanvas.width = Math.round(window.innerWidth * ratio);
-      fireworksCanvas.height = Math.round(window.innerHeight * ratio);
-      fireworksContext?.setTransform(ratio, 0, 0, ratio, 0, 0);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      mobile = width < 600;
+      scale = Math.min(1.25, Math.max(mobile ? .55 : .45, Math.min(width, height) / 760));
+      const ratio = mobile ? 1 : Math.min(window.devicePixelRatio || 1, 1.5);
+      fireworksCanvas.width = Math.round(width * ratio);
+      fireworksCanvas.height = Math.round(height * ratio);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.lineCap = 'round';
+      decor?.resize(width, height, mobile);
     };
     resize();
-    fireworksResize = resize;
-    window.addEventListener('resize', fireworksResize, { passive: true });
+    fireworksResize = () => {
+      resize();
+      animate();
+    };
 
-    const addBurst = (large = false) => {
-      const newyear = profile === 'newyear';
-      const mobile = window.innerWidth < 600;
-      const count = newyear ? (large ? (mobile ? 38 : 58) : (mobile ? 25 : 38)) : (mobile ? 16 : 25);
-      const form = Math.random();
+    const addBurst = (form, x, y, delay = 0, size = 1) => {
+      const willow = form === 'willow';
+      const palm = form === 'palm';
+      const arms = mobile ? 6 : 8;
+      const count = palm ? arms * (mobile ? 7 : 10) : newyear ? (mobile ? 43 : 73) : (mobile ? 23 : 34);
+      const palette = newyear ? goldColors : warmColors;
+      const color = pick(palette);
+      const rotation = random(0, Math.PI * 2);
+      const spread = size * random(.89, 1.11);
       bursts.push({
-        x: window.innerWidth * (.14 + Math.random() * .72),
-        y: window.innerHeight * (.1 + Math.random() * .42),
-        start: performance.now(), life: large ? 2900 : 2100 + Math.random() * 650,
-        color: ['#f5d58a', '#fff3d4', '#f0a15e', '#e8c069'][Math.floor(Math.random() * 4)],
+        x, y, start: performance.now() + delay,
+        life: willow ? 4.6 : palm ? 4.1 : newyear ? 3.25 : 2.45,
+        gravity: willow ? 20 : palm ? 23 : 17,
+        drag: willow ? 1.15 : 1.65,
         particles: Array.from({ length: count }, (_, index) => {
-          const angle = form < .25 ? index * Math.PI * 2 / count : Math.random() * Math.PI * 2;
-          return { angle, speed: (large ? 48 : 34) + Math.random() * (large ? 100 : 62), radius: .7 + Math.random() * (large ? 1.1 : .65) };
+          const branch = index % arms;
+          const spark = palm && index >= arms;
+          const angle = palm ? -2.95 + 2.76 * branch / (arms - 1) : rotation + index * 2 * Math.PI / count + random(-.05, .05);
+          const speed = spread * (palm ? 230 + 78 * Math.sin(-angle) : newyear ? random(206, 336) : random(108, 214));
+          return {
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - (willow ? 55 : 0),
+            split: spark ? random(.23, 1.35) : 0,
+            driftX: spark ? random(-39, 39) : 0,
+            driftY: spark ? random(-28, 38) : 0,
+            life: random(.73, 1),
+            tail: willow ? random(.7, 1.08) : palm && !spark ? .82 : random(.30, .58),
+            width: spark ? random(.6, 1.1) : palm ? 2 : random(.9, 1.65),
+            color: spark || Math.random() < .28 ? pick(palette) : color,
+          };
         }),
-        gravity: large ? 35 + Math.random() * 30 : 20 + Math.random() * 24,
       });
     };
 
+    const drawFireworks = (time) => {
+      fireworksFrame = undefined;
+      if (!fireworksCanvas || document.hidden) return;
+      const heroRect = hero?.getBoundingClientRect();
+      const heroCoverage = heroRect ? Math.max(0, Math.min(heroRect.bottom, height) - Math.max(heroRect.top, 0)) / height : 0;
+      const intensity = (newyear ? .40 : .29) + heroCoverage * (newyear ? .55 : .44);
+      context.clearRect(0, 0, width, height);
+      decor?.draw(time, heroCoverage, motion);
+      bursts = bursts.filter((burst) => time - burst.start < burst.life * 1000);
+      for (const burst of bursts) {
+        const age = (time - burst.start) / 1000;
+        for (const particle of burst.particles) {
+          const life = burst.life * particle.life;
+          if (age <= particle.split || age >= life) continue;
+          const fade = Math.min(1, (age - particle.split) / .16) * (1 - (age / life) ** 2) ** 2;
+          const headDistance = -Math.expm1(-burst.drag * age) / burst.drag;
+          const drift = age - particle.split;
+          let x = burst.x * width + scale * (particle.vx * headDistance + particle.driftX * drift);
+          let y = burst.y * height + scale * (particle.vy * headDistance + burst.gravity * age ** 2 + particle.driftY * drift);
+          context.strokeStyle = particle.color;
+          const trailStart = Math.max(particle.split, age - particle.tail);
+          const segments = particle.tail > .69 ? 6 : 4;
+          for (let segment = 0; segment < segments; segment += 1) {
+            const t = age - (age - trailStart) * (segment + 1) / segments;
+            const distance = -Math.expm1(-burst.drag * t) / burst.drag;
+            const tailX = burst.x * width + scale * (particle.vx * distance + particle.driftX * (t - particle.split));
+            const tailY = burst.y * height + scale * (particle.vy * distance + burst.gravity * t ** 2 + particle.driftY * (t - particle.split));
+            const taper = 1 - segment / segments;
+            const opacity = intensity * fade * taper;
+            context.beginPath();
+            context.moveTo(x, y);
+            context.lineTo(tailX, tailY);
+            if (segment === 0) {
+              context.globalAlpha = opacity * .24;
+              context.lineWidth = particle.width + (newyear ? 3 : 1.6);
+              context.stroke();
+            }
+            context.globalAlpha = opacity;
+            context.lineWidth = Math.max(.5, particle.width * taper);
+            context.stroke();
+            x = tailX;
+            y = tailY;
+          }
+        }
+      }
+      context.globalAlpha = 1;
+      if (motion && (newyear || bursts.length)) fireworksFrame = window.requestAnimationFrame(drawFireworks);
+    };
+
+    const animate = () => {
+      if (fireworksFrame === undefined) fireworksFrame = window.requestAnimationFrame(drawFireworks);
+    };
+    if (!motion) {
+      animate();
+      return;
+    }
+
+    const forms = ['crown', 'willow', 'palm'];
     const scheduleNext = (delay) => {
       fireworksTimer = window.setTimeout(() => {
-        const large = profile === 'newyear' && Math.random() < .34;
-        addBurst(large);
-        if (large && Math.random() < .42) addBurst(true);
-        fireworksFrame = window.requestAnimationFrame(drawFireworks);
+        const chance = Math.random();
+        const count = chance < .10 ? 3 : chance < (newyear ? .58 : .34) ? 2 : 1;
+        const formIndex = Math.floor(Math.random() * forms.length);
+        const x = random(.30, .74);
+        addBurst(newyear ? forms[formIndex] : 'crown', x, random(.25, .48), 0, count > 1 ? 1.1 : random(.78, 1.08));
+        if (count > 1) addBurst(newyear ? forms[(formIndex + 1) % forms.length] : 'crown',
+          x < .5 ? .75 : .29, random(.29, .49), random(90, 400), random(.79, .95));
+        if (count > 2) addBurst(newyear ? forms[(formIndex + 2) % forms.length] : 'crown',
+          .53, random(.44, .54), random(350, 750), random(.72, .87));
+        animate();
+        scheduleNext(newyear ? (count > 1 ? random(3250, 4550) : random(2450, 3250)) : random(1950, 3100));
       }, delay);
     };
-    const drawFireworks = (time) => {
-      if (!fireworksCanvas || !fireworksContext || document.hidden || reducedMotion.matches) return;
-      const hero = document.querySelector('[data-hero-trigger]');
-      const heroRect = hero?.getBoundingClientRect();
-      const heroHeight = heroRect ? Math.max(0, Math.min(heroRect.bottom, innerHeight) - Math.max(heroRect.top, 0)) : 0;
-      const inHero = heroHeight > innerHeight * .7;
-      const alpha = profile === 'newyear' ? (inHero ? .72 : .28) : (inHero ? .48 : .19);
-      fireworksContext.clearRect(0, 0, window.innerWidth, window.innerHeight);
-      bursts = bursts.filter((burst) => time - burst.start < burst.life);
-      bursts.forEach((burst) => {
-        const age = (time - burst.start) / burst.life;
-        const fade = (1 - age) * (1 - age);
-        burst.particles.forEach((particle) => {
-          const seconds = (time - burst.start) / 1000;
-          const distance = particle.speed * seconds;
-          const x = burst.x + Math.cos(particle.angle) * distance;
-          const y = burst.y + Math.sin(particle.angle) * distance + burst.gravity * seconds * seconds;
-          fireworksContext.globalAlpha = alpha * fade;
-          fireworksContext.fillStyle = burst.color;
-          fireworksContext.strokeStyle = burst.color;
-          fireworksContext.lineWidth = particle.radius * .7;
-          fireworksContext.beginPath();
-          fireworksContext.moveTo(x, y);
-          fireworksContext.lineTo(x - Math.cos(particle.angle) * Math.min(4, distance * .12), y - Math.sin(particle.angle) * Math.min(4, distance * .12));
-          fireworksContext.stroke();
-          fireworksContext.beginPath();
-          fireworksContext.arc(x, y, particle.radius, 0, Math.PI * 2);
-          fireworksContext.fill();
-        });
-      });
-      fireworksContext.globalAlpha = 1;
-      if (bursts.length) fireworksFrame = window.requestAnimationFrame(drawFireworks);
-      else scheduleNext(profile === 'newyear' ? 3500 + Math.random() * 5000 : 6500 + Math.random() * 7500);
-    };
 
-    if (opening && profile === 'newyear') { addBurst(true); addBurst(true); }
-    else if (opening) scheduleNext(1600);
-    else scheduleNext(1200 + Math.random() * 1800);
-    if (bursts.length) fireworksFrame = window.requestAnimationFrame(drawFireworks);
+    if (opening && newyear) {
+      addBurst('crown', .71, .30, 0, 1.12);
+      addBurst('willow', .30, .33, 470, 1.03);
+      addBurst('palm', .57, .51, 1250, 1.13);
+      addBurst('crown', .82, .46, 1920, .76);
+      addBurst('willow', .42, .39, 2770, .84);
+    } else {
+      addBurst('crown', .64, .34, 0, newyear ? 1.1 : 1.03);
+      if (opening) addBurst('crown', .34, .27, 480, .78);
+    }
+    animate();
+    scheduleNext(opening && newyear ? 4150 : 2250);
   };
 
   const update = () => {
+    const preview = allowPreview ? new URLSearchParams(window.location.search).get('preview') : null;
     const state = selectSeasonalState({ trainings, preview, allowPreview });
     const snowActive = state.snow && !reducedMotion.matches;
     document.documentElement.classList.toggle('has-seasonal-snow', snowActive);
@@ -201,8 +275,8 @@ export const startSeasonalEffects = () => {
       removeFireworks();
       fireworksProfile = null;
     }
-    if (state.fireworks && !reducedMotion.matches) startFireworks(state.fireworks);
-    else if (fireworksProfile) { removeFireworks(); fireworksProfile = null; }
+    if (state.fireworks) startFireworks(state.fireworks);
+    document.documentElement.classList.toggle('has-seasonal-effects', snowActive || state.decorations || Boolean(fireworksCanvas));
     document.documentElement.dataset.seasonalGreeting = state.greeting ?? '';
     document.documentElement.dataset.seasonalFireworks = state.fireworks ?? '';
     window.dispatchEvent(new CustomEvent('seasonal-state', { detail: state }));
@@ -224,7 +298,14 @@ export const startSeasonalEffects = () => {
     }
     update();
   });
-  reducedMotion.addEventListener('change', update);
+  reducedMotion.addEventListener('change', () => {
+    removeFireworks();
+    update();
+  });
+  if (allowPreview) {
+    if (window.navigation) window.navigation.addEventListener('currententrychange', update);
+    else window.addEventListener('popstate', update);
+  }
 
   if (location.pathname !== '/') {
     const refresh = () => fetch(nuudelApiUrlForHost(location.hostname), { cache: 'no-store', headers: { Accept: 'application/json' } })

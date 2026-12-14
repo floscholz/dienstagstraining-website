@@ -426,9 +426,11 @@ const linkGroups = [
     const state = (event as CustomEvent<{ greeting: string | null }> | undefined)?.detail
       ?? { greeting: document.documentElement.dataset.seasonalGreeting || null };
     if (seasonalGreeting) {
-      seasonalGreeting.textContent = state.greeting ?? '';
+      const lines = state.greeting === 'Guten Rutsch' ? 'Guten\nRutsch'
+        : state.greeting === 'Frohes Neues Jahr' ? 'Frohes Neues\nJahr' : null;
+      seasonalGreeting.textContent = lines ?? state.greeting ?? '';
       seasonalGreeting.hidden = !state.greeting;
-      seasonalGreeting.classList.toggle('hero-seasonal-greeting--newyear', Boolean(state.greeting?.startsWith('Frohes') || state.greeting === 'Guten Rutsch'));
+      seasonalGreeting.classList.toggle('hero-seasonal-greeting--newyear', lines !== null);
     }
     renderAnnouncement();
     positionSeasonalGreeting();

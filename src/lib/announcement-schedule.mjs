@@ -43,7 +43,7 @@ export const selectSeasonalState = ({ now = new Date(), trainings = [], preview 
       snow: ['snow', 'snow-only', 'christmas', 'christmas-full'].includes(preview),
       decorations: ['christmas', 'christmas-full'].includes(preview),
       greeting: ['christmas', 'christmas-full'].includes(preview) ? 'Frohe Weihnachten' : rutsch ? 'Guten Rutsch' : newyear ? 'Frohes Neues Jahr' : null,
-      fireworks: preview === 'newyear-eve' ? 'silvester' : preview === 'newyear' ? 'newyear' : null,
+      fireworks: preview === 'newyear-eve' ? 'silvester' : newyear ? 'newyear' : null,
     };
   }
 
@@ -69,7 +69,7 @@ export const selectSeasonalState = ({ now = new Date(), trainings = [], preview 
     if (within(wallTime, newyearStart, newyearStop)) {
       state = {
         snow: false, decorations: false, greeting: 'Frohes Neues Jahr',
-        fireworks: within(wallTime, newyearStart, (seasonYear + 1) + '-01-02T00:00:00.000') ? 'newyear' : null,
+        fireworks: 'newyear',
       };
       break;
     }
@@ -82,7 +82,7 @@ export const millisecondsUntilNextScheduleChange = (now = new Date(), trainings 
   const boundaries = [
     ...[year - 1, year, year + 1].flatMap((seasonYear) => {
       const { christmasStart, newyearEnd } = seasonalBoundariesForYear(seasonYear, trainings);
-      return [christmasStart, seasonYear + '-12-27T00:00:00.000', seasonYear + '-12-31T00:00:00.000', (seasonYear + 1) + '-01-01T00:00:00.000', (seasonYear + 1) + '-01-02T00:00:00.000', newyearEnd].filter(Boolean);
+      return [christmasStart, seasonYear + '-12-27T00:00:00.000', seasonYear + '-12-31T00:00:00.000', (seasonYear + 1) + '-01-01T00:00:00.000', newyearEnd ?? (seasonYear + 1) + '-01-02T00:00:00.000'];
     }),
     ...announcements.flatMap(({ displayFrom, displayUntil }) => [displayFrom, displayUntil]),
   ].map((wallTime) => Date.parse(wallTime + '+01:00')).filter((time) => time > now.getTime());

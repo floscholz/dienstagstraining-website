@@ -73,12 +73,16 @@ h1 span { display: block; white-space: nowrap; }
   text-wrap: balance;
   text-shadow: 0 2px 12px rgb(0 0 0 / .55);
 }
-.hero-seasonal-greeting--newyear { color: #e7bd72; }
-.seasonal-snow { display: none; position: fixed; z-index: 8; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.seasonal-snow { display: none; position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 html.has-seasonal-snow .seasonal-snow { display: block; }
-.seasonal-fireworks { position: fixed; z-index: 6; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.seasonal-fireworks { position: fixed; z-index: 2; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .seasonal-fireworks[data-profile='silvester'] { opacity: .88; }
-.seasonal-fireworks[data-profile='newyear'] { opacity: 1; }
+.seasonal-fireworks[data-profile='newyear'] {
+  --seasonal-safe-left: env(safe-area-inset-left, 0px);
+  --seasonal-safe-right: env(safe-area-inset-right, 0px);
+  --seasonal-safe-bottom: env(safe-area-inset-bottom, 0px);
+  opacity: 1;
+}
 .hero__lead { max-width: 25rem; margin-bottom: var(--space-1); color: var(--color-text); font-size: clamp(1.05rem, 1.5vw, 1.25rem); font-weight: var(--weight-medium); }
 .hero__date-line { color: var(--color-text-muted); }
 .hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-4); }
@@ -184,8 +188,6 @@ html[data-motion-ready='true'] .hero-content.is-content-visible > :not(.hero-tit
 .contact-preview__cta { min-width: min(100%, 14rem); margin-bottom: var(--space-5); }
 .contact-preview__signature { margin-bottom: 0; color: var(--color-orange) !important; font-size: .74rem; font-weight: var(--weight-bold); letter-spacing: .14em; text-transform: uppercase; }
 .site-footer { padding-inline: var(--space-4); border-top: 1px solid var(--color-border); background: var(--color-bg); }
-.has-seasonal-decor .hero-stage { isolation: auto; }
-.has-seasonal-decor .site-footer__inner { position: relative; z-index: 3; }
 
 .seasonal-trim {
   position: fixed;
@@ -241,6 +243,61 @@ html[data-motion-ready='true'] [data-reveal].is-visible { opacity: 1; transform:
 html[data-motion-ready='true'] .announcement__content[data-reveal] { transform: translateY(6px); transition: none; }
 html[data-motion-ready='true'] .announcement__content[data-reveal].is-visible { opacity: 1; transform: translateY(0); transition: opacity 1900ms cubic-bezier(.22, 1, .36, 1), transform 1900ms cubic-bezier(.22, 1, .36, 1); }
 
+/* Keep the fixed seasonal layer between section backgrounds and content. */
+.has-seasonal-effects :is(.hero-stage, .about-preview) { isolation: auto; }
+.has-seasonal-effects :is(.training-showcase__inner, .preview-grid, .about-kastenmann) { z-index: auto; }
+.has-seasonal-effects :is(
+  .announcement__inner,
+  .training-showcase__main, .training-showcase__details > *,
+  .about-preview__intro, .about-kastenmann > *, .contact-preview__content,
+  .links-intro__inner, .links-directory__inner, .legal-page__inner, .site-footer__inner
+) { position: relative; z-index: 3; }
+
+.has-seasonal-effects .training-showcase__details {
+  position: relative;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+.has-seasonal-effects .training-showcase__details::before {
+  position: absolute;
+  z-index: 1;
+  inset: -1px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  border-radius: inherit;
+  background: rgba(20, 21, 24, .68);
+  box-shadow: 0 1.75rem 4rem rgba(0, 0, 0, .22), inset 0 1px rgba(255, 255, 255, .06);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+  content: '';
+}
+
+html.has-seasonal-effects[data-motion-ready='true'] :is(.training-showcase, .about-preview, .contact-preview, .links-page)[data-reveal] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Section entrances animate the content independently of the background layers. */
+  html.has-seasonal-effects[data-motion-ready='true'] :is(.training-showcase, .about-preview, .contact-preview, .links-page)[data-reveal]:not(.is-visible) {
+    --seasonal-reveal-opacity: 0;
+    --seasonal-reveal-offset: 0 2rem;
+  }
+  html.has-seasonal-effects[data-motion-ready='true'] :is(
+    .training-showcase__main, .training-showcase__details > *,
+    .about-preview__intro, .about-kastenmann > *, .contact-preview__content,
+    .links-intro__inner, .links-directory__inner
+  ),
+  html.has-seasonal-effects[data-motion-ready='true'] .training-showcase__details::before {
+    opacity: var(--seasonal-reveal-opacity, 1);
+    translate: var(--seasonal-reveal-offset, 0 0);
+    transition: opacity 950ms cubic-bezier(.22, 1, .36, 1), translate 950ms cubic-bezier(.22, 1, .36, 1),
+      transform var(--transition-base), box-shadow var(--transition-base);
+  }
+}
+
 @media (min-width: 48rem) {
   .site-header, .site-footer { padding-inline: var(--space-6); }
   .hero-content { padding-inline: var(--space-6); }
@@ -251,10 +308,6 @@ html[data-motion-ready='true'] .announcement__content[data-reveal].is-visible { 
     inset-inline-start: 0;
     inline-size: max-content;
     text-align: left;
-  }
-  html[data-seasonal-greeting='Guten Rutsch'] .hero-seasonal-greeting {
-    inline-size: min-content;
-    overflow-wrap: normal;
   }
   .training-showcase, .section { padding-inline: var(--space-6); }
   .announcement { padding-inline: var(--space-6); }
@@ -337,6 +390,18 @@ html[data-motion-ready='true'] .announcement__content[data-reveal].is-visible { 
       transform: translateX(0) scale(1);
     }
   }
+}
+
+.hero-title-group:has(.hero-seasonal-greeting--newyear) { position: relative; }
+.hero-seasonal-greeting--newyear {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  margin: 0;
+  color: #d4af37;
+  text-align: left;
+  white-space: pre;
 }
 
 @media (max-width: 30rem) {

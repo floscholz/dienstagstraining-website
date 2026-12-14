@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { seasonalBoundariesForYear, selectAnnouncement, selectSeasonalState } from '../src/lib/announcement-schedule.mjs';
+import { millisecondsUntilNextScheduleChange, seasonalBoundariesForYear, selectAnnouncement, selectSeasonalState } from '../src/lib/announcement-schedule.mjs';
 
 const at = (value) => new Date(value);
 const noEffects = { snow: false, decorations: false, greeting: null, fireworks: null };
+const fullNewYear = { ...noEffects, greeting: 'Frohes Neues Jahr', fireworks: 'newyear' };
 
 test('Christmas starts at 22:00 on the last valid training day and ends at December 27', () => {
   const trainings = [{ date: '2026-12-15' }, { date: '2026-12-22' }, { date: '2026-12-29' }];
@@ -13,13 +14,17 @@ test('Christmas starts at 22:00 on the last valid training day and ends at Decem
   assert.deepEqual(selectSeasonalState({ now: at('2026-12-26T23:00:00Z'), trainings }), { snow: false, decorations: false, greeting: 'Guten Rutsch', fireworks: null });
 });
 
-test('New Year greeting ends at the first valid training of the new year', () => {
+test('Full New Year effects run until midnight on the first valid training day', () => {
   const trainings = [{ date: '2027-01-12' }, { date: '2027-01-19' }];
   assert.deepEqual(selectSeasonalState({ now: at('2026-12-30T22:59:59.999Z'), trainings }), { snow: false, decorations: false, greeting: 'Guten Rutsch', fireworks: null });
   assert.equal(selectSeasonalState({ now: at('2026-12-30T23:00:00Z'), trainings }).fireworks, 'silvester');
-  assert.deepEqual(selectSeasonalState({ now: at('2026-12-31T23:00:00Z'), trainings }), { snow: false, decorations: false, greeting: 'Frohes Neues Jahr', fireworks: 'newyear' });
-  assert.equal(selectSeasonalState({ now: at('2027-01-11T22:59:59.999Z'), trainings }).greeting, 'Frohes Neues Jahr');
-  assert.deepEqual(selectSeasonalState({ now: at('2027-01-11T23:00:00Z'), trainings }), noEffects);
+  assert.deepEqual(selectSeasonalState({ now: at('2026-12-31T23:00:00Z'), trainings }), fullNewYear);
+  const januarySecond = at('2027-01-01T23:00:00Z');
+  const end = at('2027-01-11T23:00:00Z');
+  assert.deepEqual(selectSeasonalState({ now: januarySecond, trainings }), fullNewYear);
+  assert.deepEqual(selectSeasonalState({ now: new Date(end.getTime() - 1), trainings }), fullNewYear);
+  assert.deepEqual(selectSeasonalState({ now: end, trainings }), noEffects);
+  assert.equal(millisecondsUntilNextScheduleChange(at('2027-01-01T12:00:00Z'), trainings), end.getTime() - at('2027-01-01T12:00:00Z').getTime());
 });
 
 test('annual boundaries follow each year’s current Nuudel dates', () => {
@@ -35,7 +40,7 @@ test('annual boundaries follow each year’s current Nuudel dates', () => {
 test('missing Nuudel dates use the safe Christmas fallback and only the known New Year day', () => {
   assert.deepEqual(selectSeasonalState({ now: at('2026-12-23T22:59:59.999Z') }), noEffects);
   assert.equal(selectSeasonalState({ now: at('2026-12-23T23:00:00Z') }).greeting, 'Frohe Weihnachten');
-  assert.equal(selectSeasonalState({ now: at('2027-01-01T12:00:00Z') }).greeting, 'Frohes Neues Jahr');
+  assert.deepEqual(selectSeasonalState({ now: at('2027-01-01T12:00:00Z') }), fullNewYear);
   assert.deepEqual(selectSeasonalState({ now: at('2027-01-01T23:00:00Z') }), noEffects);
 });
 
@@ -49,8 +54,10 @@ test('local preview profiles remain separate and production ignores their parame
   assert.equal(selectSeasonalState({ preview: 'christmas', allowPreview: true }).greeting, 'Frohe Weihnachten');
   assert.deepEqual(selectSeasonalState({ preview: 'guten-rutsch', allowPreview: true }).fireworks, null);
   assert.equal(selectSeasonalState({ preview: 'newyear-eve', allowPreview: true }).fireworks, 'silvester');
-  assert.equal(selectSeasonalState({ preview: 'newyear', allowPreview: true }).fireworks, 'newyear');
-  assert.equal(selectSeasonalState({ preview: 'newyear-greeting', allowPreview: true }).fireworks, null);
+  assert.deepEqual(selectSeasonalState({ preview: 'newyear', allowPreview: true }), fullNewYear);
+  assert.deepEqual(selectSeasonalState({
+    preview: 'newyear-greeting', allowPreview: true, now: at('2027-01-01T12:00:00Z'),
+  }), fullNewYear);
   assert.deepEqual(selectSeasonalState({ preview: 'none', allowPreview: true }), noEffects);
   assert.deepEqual(selectSeasonalState({ preview: 'newyear', allowPreview: false, now: at('2026-08-01T12:00:00Z') }), noEffects);
   assert.equal(selectAnnouncement({ preview: 'party', allowPreview: true })?.id, 'party-2026');
