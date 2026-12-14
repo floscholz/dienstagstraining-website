@@ -80,10 +80,7 @@ const linkGroups = [
         </video>
         <div class="hero-content">
           <p class="eyebrow">Basketball</p>
-          <div class="hero-title-group">
-            <h1 id="hero-title"><span>Dienstags</span><span>training.</span></h1>
-            <p class="hero-seasonal-greeting" data-hero-seasonal-greeting hidden></p>
-          </div>
+          <h1 id="hero-title"><span>Dienstags</span><span>training.</span></h1>
           <p class="hero__lead">Basketball. Bewegung. Gemeinschaft.</p>
           <p class="hero__date-line">Jeden Dienstag.</p>
           <div class="hero-actions">
@@ -190,7 +187,7 @@ const linkGroups = [
 </BaseLayout>
 
 <script>
-  import { nuudelApiUrlForHost, selectAnnouncement } from '../lib/announcement-schedule.mjs';
+  import { selectAnnouncement } from '../lib/announcement-schedule.mjs';
 
   const revealTargets = document.querySelectorAll<HTMLElement>('[data-reveal]:not([data-announcement-text])');
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -250,7 +247,6 @@ const linkGroups = [
   const announcementBullets = document.querySelector<HTMLElement>('[data-announcement-bullets]');
   const announcementCta = document.querySelector<HTMLAnchorElement>('[data-announcement-cta]');
   const announcementText = document.querySelector<HTMLElement>('[data-announcement-text]');
-  const seasonalGreeting = document.querySelector<HTMLElement>('[data-hero-seasonal-greeting]');
 
   type Announcement = {
     title: string;
@@ -265,8 +261,9 @@ const linkGroups = [
     ctaLabel?: string;
   };
 
+  const localPreviewHosts = new Set(['localhost', '127.0.0.1']);
   const preview = new URLSearchParams(window.location.search).get('preview');
-  const allowPreview = import.meta.env.DEV;
+  const allowPreview = localPreviewHosts.has(window.location.hostname);
   const wideAnnouncementLayout = window.matchMedia('(min-width: 48rem)');
   let hasAnnouncementEntered = false;
   let announcementFlyerTimer: number | undefined;
@@ -274,7 +271,6 @@ const linkGroups = [
   let announcementTextIsIntersecting = false;
   let announcementInitialScrollY = 0;
   let announcementFlyerFinished = false;
-  let currentTrainings: Array<{ date: string }> = [];
 
   const revealAnnouncementText = () => {
     if (!announcementText) return;
@@ -359,7 +355,7 @@ const linkGroups = [
     announcementFacts.append(wrapper);
   };
 
-  const renderAnnouncement = (trainings: Array<{ date: string }> = currentTrainings) => {
+  const renderAnnouncement = (trainings: Array<{ date: string }> = []) => {
     if (!announcement || !announcementImage || !announcementKind || !announcementTitle || !announcementFacts || !announcementDescription || !announcementBullets || !announcementCta || !announcementText) return;
     const entry = selectAnnouncement({ trainings, preview, allowPreview }) as Announcement | null;
     announcement.hidden = !entry;
@@ -402,41 +398,7 @@ const linkGroups = [
     }
   };
 
-  const seasonalHero = seasonalGreeting?.closest<HTMLElement>('.hero-stage');
-  const siteHeader = siteNav?.closest<HTMLElement>('.site-header');
-  const positionSeasonalGreeting = () => {
-    if (!seasonalGreeting || seasonalGreeting.hidden || !seasonalHero || !siteNav || !siteHeader) return;
-
-    // Layout offsets exclude the transforms used by the hero reveal.
-    let greetingTop = 0;
-    for (let element: HTMLElement | null = seasonalGreeting; element && element !== seasonalHero; element = element.offsetParent as HTMLElement | null) {
-      greetingTop += element.offsetTop;
-    }
-    const headerInset = siteHeader.getBoundingClientRect().bottom - siteNav.getBoundingClientRect().bottom;
-    seasonalGreeting.style.translate = `0 ${Math.max(0, 28 - headerInset) - greetingTop}px`;
-  };
-  if (seasonalHero && seasonalGreeting && siteNav) {
-    const greetingLayoutObserver = new ResizeObserver(positionSeasonalGreeting);
-    greetingLayoutObserver.observe(seasonalHero);
-    greetingLayoutObserver.observe(seasonalGreeting);
-    greetingLayoutObserver.observe(siteNav);
-  }
-
-  const renderSeasonalState = (event?: Event) => {
-    const state = (event as CustomEvent<{ greeting: string | null }> | undefined)?.detail
-      ?? { greeting: document.documentElement.dataset.seasonalGreeting || null };
-    if (seasonalGreeting) {
-      const lines = state.greeting === 'Guten Rutsch' ? 'Guten\nRutsch'
-        : state.greeting === 'Frohes Neues Jahr' ? 'Frohes Neues\nJahr' : null;
-      seasonalGreeting.textContent = lines ?? state.greeting ?? '';
-      seasonalGreeting.hidden = !state.greeting;
-      seasonalGreeting.classList.toggle('hero-seasonal-greeting--newyear', lines !== null);
-    }
-    renderAnnouncement();
-    positionSeasonalGreeting();
-  };
-  window.addEventListener('seasonal-state', renderSeasonalState);
-  renderSeasonalState();
+  renderAnnouncement();
 
   const renderTrainingComment = (comment: { author: string; text: string } | null) => {
     if (!trainingComment) return;
@@ -459,7 +421,10 @@ const linkGroups = [
   let hasLiveTrainingData = false;
   let isRefreshingTraining = false;
   let lastTrainingRequestAt = 0;
-  const nuudelApiUrl = nuudelApiUrlForHost(window.location.hostname);
+  const legacyDomainHosts = new Set(['dienstagstraining.de', 'www.dienstagstraining.de']);
+  const nuudelApiUrl = legacyDomainHosts.has(window.location.hostname)
+    ? 'https://dienstagstraining.netlify.app/api/nuudel'
+    : '/api/nuudel';
 
   const refreshTraining = () => {
     const now = Date.now();
@@ -471,9 +436,7 @@ const linkGroups = [
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Nuudel nicht erreichbar')))
       .then((training) => {
         if (!trainingDate || !trainingSchedule || !trainingStatus || !trainingUpdatedAt || !trainingYes || !trainingMaybe) return;
-        currentTrainings = Array.isArray(training.trainings) ? training.trainings : [];
-        renderAnnouncement(currentTrainings);
-        window.dispatchEvent(new CustomEvent('seasonal-trainings', { detail: currentTrainings }));
+        renderAnnouncement(Array.isArray(training.trainings) ? training.trainings : []);
         if (!training.nextTraining && !training.date) {
           trainingDate.textContent = 'Kein nächstes Training';
           trainingSchedule.textContent = 'Aktuell ist kein nächstes Training eingetragen.';
@@ -539,10 +502,10 @@ const linkGroups = [
 
     const hero = document.querySelector<HTMLElement>('[data-hero-trigger]');
     const video = hero?.querySelector<HTMLVideoElement>('.hero-video');
-    const titleGroup = hero?.querySelector<HTMLElement>('.hero-title-group');
+    const title = hero?.querySelector<HTMLElement>('#hero-title');
     const content = hero?.querySelector<HTMLElement>('.hero-content');
 
-    if (hero && video && titleGroup && content) {
+    if (hero && video && title && content) {
       let isArmed = true;
       let startTimer: number | undefined;
       let contentTimer: number | undefined;
@@ -556,15 +519,15 @@ const linkGroups = [
         window.cancelAnimationFrame(videoFrame);
         video.pause();
         video.currentTime = 0;
-        titleGroup.classList.remove('is-visible');
+        title.classList.remove('is-visible');
         content.classList.remove('is-content-visible');
       };
 
       const watchVideoTime = () => {
         if (!isSequenceActive) return;
 
-        if (video.currentTime >= TITLE_REVEAL_TIME && !titleGroup.classList.contains('is-visible')) {
-          titleGroup.classList.add('is-visible');
+        if (video.currentTime >= TITLE_REVEAL_TIME && !title.classList.contains('is-visible')) {
+          title.classList.add('is-visible');
           contentTimer = window.setTimeout(() => content.classList.add('is-content-visible'), CONTENT_REVEAL_DELAY);
         }
 
@@ -580,7 +543,7 @@ const linkGroups = [
         video.play().then(() => {
           videoFrame = window.requestAnimationFrame(watchVideoTime);
         }).catch(() => {
-          titleGroup.classList.add('is-visible');
+          title.classList.add('is-visible');
           content.classList.add('is-content-visible');
         });
       };
