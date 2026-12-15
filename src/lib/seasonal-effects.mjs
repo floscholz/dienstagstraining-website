@@ -1,10 +1,9 @@
-import { millisecondsUntilNextScheduleChange, nuudelApiUrlForHost, selectSeasonalState } from './announcement-schedule.mjs';
+import { millisecondsUntilNextScheduleChange, selectSeasonalState } from './announcement-schedule.mjs';
 import { createNewYearDecor } from './newyear-decor.mjs';
 
 export const startSeasonalEffects = () => {
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const allowPreview = import.meta.env.DEV;
-  let trainings = [];
   let snowCanvas, snowContext, snowFrame, snowflakes = [];
   let fireworksCanvas, fireworksContext, fireworksFrame, fireworksTimer, fireworksProfile = null, bursts = [];
   let fireworksResize;
@@ -252,7 +251,7 @@ export const startSeasonalEffects = () => {
 
   const update = () => {
     const preview = allowPreview ? new URLSearchParams(window.location.search).get('preview') : null;
-    const state = selectSeasonalState({ trainings, preview, allowPreview });
+    const state = selectSeasonalState({ preview, allowPreview });
     const snowActive = state.snow && !reducedMotion.matches;
     document.documentElement.classList.toggle('has-seasonal-snow', snowActive);
     document.documentElement.classList.toggle('has-seasonal-decor', state.decorations);
@@ -281,14 +280,9 @@ export const startSeasonalEffects = () => {
     document.documentElement.dataset.seasonalFireworks = state.fireworks ?? '';
     window.dispatchEvent(new CustomEvent('seasonal-state', { detail: state }));
     window.clearTimeout(scheduleTimer);
-    if (!document.hidden) scheduleTimer = window.setTimeout(update, millisecondsUntilNextScheduleChange(new Date(), trainings) + 10);
+    if (!document.hidden) scheduleTimer = window.setTimeout(update, millisecondsUntilNextScheduleChange());
   };
 
-  const updateTrainings = (event) => {
-    trainings = Array.isArray(event.detail) ? event.detail : [];
-    update();
-  };
-  window.addEventListener('seasonal-trainings', updateTrainings);
   window.addEventListener('resize', () => { resizeSnow(); fireworksResize?.(); }, { passive: true });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -307,14 +301,5 @@ export const startSeasonalEffects = () => {
     else window.addEventListener('popstate', update);
   }
 
-  if (location.pathname !== '/') {
-    const refresh = () => fetch(nuudelApiUrlForHost(location.hostname), { cache: 'no-store', headers: { Accept: 'application/json' } })
-      .then((response) => response.ok ? response.json() : Promise.reject(new Error('Nuudel nicht erreichbar')))
-      .then((data) => window.dispatchEvent(new CustomEvent('seasonal-trainings', { detail: data.trainings })))
-      .catch(() => {});
-    refresh();
-    window.setInterval(() => { if (!document.hidden) refresh(); }, 60_000);
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
-  }
   update();
 };

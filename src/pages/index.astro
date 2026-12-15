@@ -274,7 +274,6 @@ const linkGroups = [
   let announcementTextIsIntersecting = false;
   let announcementInitialScrollY = 0;
   let announcementFlyerFinished = false;
-  let currentTrainings: Array<{ date: string }> = [];
 
   const revealAnnouncementText = () => {
     if (!announcementText) return;
@@ -359,9 +358,9 @@ const linkGroups = [
     announcementFacts.append(wrapper);
   };
 
-  const renderAnnouncement = (trainings: Array<{ date: string }> = currentTrainings) => {
+  const renderAnnouncement = () => {
     if (!announcement || !announcementImage || !announcementKind || !announcementTitle || !announcementFacts || !announcementDescription || !announcementBullets || !announcementCta || !announcementText) return;
-    const entry = selectAnnouncement({ trainings, preview, allowPreview }) as Announcement | null;
+    const entry = selectAnnouncement({ preview, allowPreview }) as Announcement | null;
     announcement.hidden = !entry;
     if (announcementNav) announcementNav.hidden = !entry;
     siteNav?.classList.toggle('site-nav--with-announcement', Boolean(entry));
@@ -428,7 +427,9 @@ const linkGroups = [
     if (seasonalGreeting) {
       const lines = state.greeting === 'Guten Rutsch' ? 'Guten\nRutsch'
         : state.greeting === 'Frohes Neues Jahr' ? 'Frohes Neues\nJahr' : null;
-      seasonalGreeting.textContent = lines ?? state.greeting ?? '';
+      const advent = state.greeting === 'Besinnliche Feiertage';
+      seasonalGreeting.textContent = advent ? 'Besinnliche\nFeiertage' : lines ?? state.greeting ?? '';
+      seasonalGreeting.classList.toggle('hero-seasonal-greeting--advent', advent);
       seasonalGreeting.hidden = !state.greeting;
       seasonalGreeting.classList.toggle('hero-seasonal-greeting--newyear', lines !== null);
     }
@@ -471,9 +472,7 @@ const linkGroups = [
       .then((response) => response.ok ? response.json() : Promise.reject(new Error('Nuudel nicht erreichbar')))
       .then((training) => {
         if (!trainingDate || !trainingSchedule || !trainingStatus || !trainingUpdatedAt || !trainingYes || !trainingMaybe) return;
-        currentTrainings = Array.isArray(training.trainings) ? training.trainings : [];
-        renderAnnouncement(currentTrainings);
-        window.dispatchEvent(new CustomEvent('seasonal-trainings', { detail: currentTrainings }));
+        renderAnnouncement();
         if (!training.nextTraining && !training.date) {
           trainingDate.textContent = 'Kein nächstes Training';
           trainingSchedule.textContent = 'Aktuell ist kein nächstes Training eingetragen.';

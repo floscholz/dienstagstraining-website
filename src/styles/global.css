@@ -392,6 +392,11 @@ html.has-seasonal-effects[data-motion-ready='true'] :is(.training-showcase, .abo
   }
 }
 
+.has-seasonal-decor .hero-seasonal-greeting--advent {
+  inline-size: max-content;
+  white-space: pre;
+}
+
 .hero-title-group:has(.hero-seasonal-greeting--newyear) { position: relative; }
 .hero-seasonal-greeting--newyear {
   position: absolute;
